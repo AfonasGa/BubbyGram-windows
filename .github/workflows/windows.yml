@@ -18,3 +18,18 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
+      - name: Check draft commands
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          $app = '.\target\debug\bubbygram.exe'
+          & $app draft save -123 'first draft'
+          if ($LASTEXITCODE -ne 0) { throw 'Saving failed' }
+          & $app draft save -123 'updated draft'
+          if ($LASTEXITCODE -ne 0) { throw 'Updating failed' }
+          $draft = & $app draft show -123
+          if ($LASTEXITCODE -ne 0 -or $draft -cne 'updated draft') { throw 'Reading failed' }
+          & $app draft clear -123
+          if ($LASTEXITCODE -ne 0) { throw 'Clearing failed' }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'BubbyGram/drafts/-123.txt')) {
+            throw 'The draft still exists'
+          }

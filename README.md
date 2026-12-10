@@ -1,10 +1,20 @@
 # BubbyGram
 
-BubbyGram — основа клиента Telegram для Windows на Rust. Текущая версия запускается из терминала и выводит версию проекта.
+BubbyGram — основа клиента Telegram для Windows на Rust. Консольная версия хранит локальные черновики по числовому идентификатору чата.
 
 ## Запуск
 
 Установите стабильный Rust и выполните `cargo run --locked` из каталога проекта.
+
+## Черновики
+
+```powershell
+cargo run --locked -- draft save 123 "Привет!"
+cargo run --locked -- draft show 123
+cargo run --locked -- draft clear 123
+```
+
+Черновики хранятся как текст в `%LOCALAPPDATA%\BubbyGram\drafts`. Команды работают локально и не требуют входа в Telegram.
 
 ## Проверки
 
