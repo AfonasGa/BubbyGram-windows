@@ -350,6 +350,25 @@ fn international_number(value: &str) -> Result<String, &'static str> {
     Ok(number)
 }
 
+fn input(ui: &mut egui::Ui, value: &mut String, secret: bool) -> bool {
+    let response = ui.add(
+        egui::TextEdit::singleline(value)
+            .password(secret)
+            .desired_width(315.0),
+    );
+    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
+}
+
+fn action(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(label).color(Color32::WHITE).strong())
+            .fill(ACCENT)
+            .min_size(egui::vec2(156.0, 35.0)),
+    )
+    .clicked()
+}
+
 #[cfg(test)]
 mod tests {
     use super::international_number;
@@ -368,23 +387,4 @@ mod tests {
             assert!(international_number(value).is_err());
         }
     }
-}
-
-fn input(ui: &mut egui::Ui, value: &mut String, secret: bool) -> bool {
-    let response = ui.add(
-        egui::TextEdit::singleline(value)
-            .password(secret)
-            .desired_width(315.0),
-    );
-    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
-}
-
-fn action(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
-    ui.add_enabled(
-        enabled,
-        egui::Button::new(RichText::new(label).color(Color32::WHITE).strong())
-            .fill(ACCENT)
-            .min_size(egui::vec2(156.0, 35.0)),
-    )
-    .clicked()
 }
