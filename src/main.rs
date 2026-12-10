@@ -36,12 +36,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         [group, action, chat, text] if group == "draft" && action == "save" => {
             (chat, DraftAction::Save(text))
         }
-        [group, action, chat] if group == "draft" && action == "show" => {
-            (chat, DraftAction::Show)
-        }
-        [group, action, chat] if group == "draft" && action == "clear" => {
-            (chat, DraftAction::Clear)
-        }
+        [group, action, chat] if group == "draft" && action == "show" => (chat, DraftAction::Show),
+        [group, action, chat] if group == "draft" && action == "clear" => (chat, DraftAction::Clear),
         _ => return Err(HELP.into()),
     };
 
