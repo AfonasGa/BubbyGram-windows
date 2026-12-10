@@ -5,7 +5,9 @@ BubbyGram — клиент Telegram для Windows на Rust. В настоль�
 ## Запуск
 
 1. Скачайте архив **BubbyGram-Windows-x64** из успешного запуска GitHub Actions, распакуйте его и откройте `bubbygram.exe`.
-2. Нажмите «Подключить TDLib». Введите API ID и API hash своего приложения из [my.telegram.org](https://my.telegram.org), затем пройдите шаги входа.
+2. В настроенной сборке введите номер в международном формате, код из Telegram и пароль двухэтапной проверки, если Telegram его запросит.
+
+Для разработки задайте `BUBBYGRAM_API_ID` и `BUBBYGRAM_API_HASH` в окружении запуска. Если задать эти переменные при локальной сборке, реквизиты будут встроены в исполняемый файл и доступны при его анализе. Публичный архив из GitHub Actions собирается без реквизитов и при запуске открывает форму настройки API. Реквизиты для своего приложения можно получить на [my.telegram.org](https://my.telegram.org).
 
 Для сборки из исходников нужны стабильный Rust и инструменты MSVC. Выполните `cargo build --locked` и положите DLL из [пакета TDLib](https://www.nuget.org/packages/tdlib.native.win-x64/1.8.67) рядом с `target/debug/bubbygram.exe`. Можно указать альтернативный путь к DLL через `BUBBYGRAM_TDLIB`.
 

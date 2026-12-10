@@ -10,6 +10,7 @@ use telegram::Telegram;
 const INK: Color32 = Color32::from_rgb(35, 38, 72);
 const ACCENT: Color32 = Color32::from_rgb(80, 68, 153);
 const PAPER: Color32 = Color32::from_rgb(246, 245, 255);
+const WAIT_PARAMETERS: &str = "authorizationStateWaitTdlibParameters";
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -26,7 +27,7 @@ fn main() -> eframe::Result<()> {
             visuals.override_text_color = Some(INK);
             visuals.selection.bg_fill = Color32::from_rgb(218, 210, 253);
             cc.egui_ctx.set_visuals(visuals);
-            Ok(Box::new(App::default()))
+            Ok(Box::new(App::new()))
         }),
     )
 }
@@ -44,6 +45,32 @@ struct App {
 }
 
 impl App {
+    fn new() -> Self {
+        let mut app = Self::default();
+        let credentials = env::var("BUBBYGRAM_API_ID")
+            .ok()
+            .zip(env::var("BUBBYGRAM_API_HASH").ok())
+            .or_else(|| {
+                Some((
+                    option_env!("BUBBYGRAM_API_ID")?.into(),
+                    option_env!("BUBBYGRAM_API_HASH")?.into(),
+                ))
+            });
+        if let Some((id, hash)) = credentials {
+            app.api_id = id;
+            app.api_hash = hash;
+        }
+        app.try_connect();
+        app
+    }
+
+    fn try_connect(&mut self) {
+        self.status.clear();
+        if let Err(error) = self.connect() {
+            self.status = error.to_string();
+        }
+    }
+
     fn connect(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let exe = env::current_exe()?;
         let library = env::var_os("BUBBYGRAM_TDLIB")
@@ -130,6 +157,9 @@ impl App {
         self.input.clear();
         self.status.clear();
         self.pending = false;
+        if state == WAIT_PARAMETERS && !self.api_id.is_empty() && !self.api_hash.is_empty() {
+            self.try_submit();
+        }
         if state == "authorizationStateReady" {
             self.api_hash.clear();
             self.request_profile();
@@ -151,9 +181,10 @@ impl App {
     fn submit(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let value = self.input.trim();
         let request = match self.state.as_str() {
-            "authorizationStateWaitTdlibParameters" => self.configure()?,
-            "authorizationStateWaitPhoneNumber" if !value.is_empty() => {
-                json!({"@type": "setAuthenticationPhoneNumber", "phone_number": value, "@extra": "login"})
+            WAIT_PARAMETERS => self.configure()?,
+            "authorizationStateWaitPhoneNumber" => {
+                let number = international_number(value)?;
+                json!({"@type": "setAuthenticationPhoneNumber", "phone_number": number, "@extra": "login"})
             }
             "authorizationStateWaitCode" if !value.is_empty() => {
                 json!({"@type": "checkAuthenticationCode", "code": value, "@extra": "login"})
@@ -176,15 +207,17 @@ impl App {
         Ok(())
     }
 
+    fn try_submit(&mut self) {
+        self.status.clear();
+        if let Err(error) = self.submit() {
+            self.status = error.to_string();
+        }
+    }
+
     fn form(&mut self, ui: &mut egui::Ui) {
         if self.telegram.is_none() {
-            ui.label("Подключите библиотеку Telegram, чтобы войти в аккаунт.");
-            ui.add_space(16.0);
-            if action(ui, "Подключить TDLib", true) {
-                self.status.clear();
-                if let Err(error) = self.connect() {
-                    self.status = error.to_string();
-                }
+            if action(ui, "Повторить подключение", true) {
+                self.try_connect();
             }
             return;
         }
@@ -200,7 +233,8 @@ impl App {
         }
         let (label, button, secret) = match self.state.as_str() {
             "" => return,
-            "authorizationStateWaitTdlibParameters" => ("", "Продолжить", false),
+            WAIT_PARAMETERS if self.pending => return,
+            WAIT_PARAMETERS => ("", "Подключить", false),
             "authorizationStateWaitPhoneNumber" => {
                 ("Номер в международном формате", "Получить код", false)
             }
@@ -216,6 +250,7 @@ impl App {
         let enter = ui
             .add_enabled_ui(!self.pending, |ui| {
                 if label.is_empty() {
+                    ui.label("Для входа нужен настроенный API приложения BubbyGram.");
                     ui.hyperlink_to("Получить API ID и API hash", "https://my.telegram.org");
                     ui.add_space(12.0);
                     ui.label("API ID");
@@ -231,10 +266,7 @@ impl App {
             .inner;
         ui.add_space(16.0);
         if action(ui, button, !self.pending) || enter {
-            self.status.clear();
-            if let Err(error) = self.submit() {
-                self.status = error.to_string();
-            }
+            self.try_submit();
         }
     }
 }
@@ -280,6 +312,8 @@ impl eframe::App for App {
                     ui.add_space(43.0);
                     let heading = if self.state == "authorizationStateReady" {
                         "Ваш аккаунт"
+                    } else if self.state == WAIT_PARAMETERS && !self.pending {
+                        "Настройка подключения"
                     } else {
                         "Вход в Telegram"
                     };
@@ -296,6 +330,43 @@ impl eframe::App for App {
                     }
                 });
             });
+    }
+}
+
+fn international_number(value: &str) -> Result<String, &'static str> {
+    const ERROR: &str = "Введите номер в международном формате, начиная с +";
+    let number: String = value
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && !matches!(ch, '-' | '(' | ')'))
+        .collect();
+    let digits = number.strip_prefix('+').ok_or(ERROR)?;
+    if digits.is_empty()
+        || digits.len() > 15
+        || digits.starts_with('0')
+        || !digits.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(ERROR);
+    }
+    Ok(number)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::international_number;
+
+    #[test]
+    fn accepts_formatted_international_numbers() {
+        assert_eq!(
+            international_number("+1 (202) 555-0123"),
+            Ok("+12025550123".into())
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_numbers() {
+        for value in ["2025550123", "+", "+01234", "+12x34", "+1234567890123456"] {
+            assert!(international_number(value).is_err());
+        }
     }
 }
 
