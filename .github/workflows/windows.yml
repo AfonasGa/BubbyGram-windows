@@ -21,7 +21,7 @@ jobs:
       - name: Check draft commands
         run: |
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
-          $app = '.\target\debug\bubbygram.exe'
+          $app = '.\target\debug\bubbygram-cli.exe'
           & $app draft save -123 'first draft'
           if ($LASTEXITCODE -ne 0) { throw 'Saving failed' }
           & $app draft save -123 'updated draft'
@@ -33,3 +33,26 @@ jobs:
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'BubbyGram/drafts/-123.txt')) {
             throw 'The draft still exists'
           }
+      - name: Fetch and verify TDLib for Windows x64
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'tdlib-native.zip'
+          $native = Join-Path $env:RUNNER_TEMP 'tdlib-native'
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/tdlib.native.win-x64/1.8.67/tdlib.native.win-x64.1.8.67.nupkg' -OutFile $archive
+          $expected = '980DC7E5F735C5D15F38B400477AD762BD1AA205E2937BCFFBED337929E8A9C6'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected TDLib package checksum'
+          }
+          Expand-Archive $archive $native
+          "BUBBYGRAM_TDLIB=$(Join-Path $native 'runtimes/win-x64/native/tdjson.dll')" >> $env:GITHUB_ENV
+      - run: cargo test --locked --bin bubbygram tdlib_reports_initial_authorization_state -- --ignored
+      - name: Package BubbyGram
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/debug/bubbygram.exe, target/debug/bubbygram-cli.exe, README.md dist
+          Copy-Item (Join-Path (Split-Path $env:BUBBYGRAM_TDLIB) '*.dll') dist
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'tdlib-native/LICENSE.txt') dist/TDLib-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BubbyGram-Windows-x64
+          path: dist/
+          if-no-files-found: error

@@ -3,3 +3,13 @@ name = "bubbygram"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "bubbygram"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+libloading = "0.8"
+serde_json = "1"
+
+[[bin]]
+name = "bubbygram-cli"
+path = "src/bin/cli.rs"
